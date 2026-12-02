@@ -1,0 +1,1291 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>聖誕老人裝禮物 - 課堂互動計分遊戲</title>
+    <!-- 引入 Tailwind CSS 以進行快速且響應式的佈局 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts 圓體字型，適合 4-8 歲幼兒園與低年級視覺 -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+    <style>
+        /* 全域設定與禁用選取/雙擊縮放，優化大電視與平板觸控體驗 */
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            font-family: 'Noto Sans TC', sans-serif;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: linear-gradient(180deg, #bae6fd 0%, #ddd6fe 48%, #f3e8ff 72%, #ffffff 100%);
+        }
+
+        /* 遊戲主容器，自動適應 16:9 投影與各種螢幕比例 */
+        #app-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            z-index: 10;
+        }
+
+        /* 背景畫布：下雪與彩帶特效 */
+        #bg-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        /* 前景特效畫布：禮物掉落、飛出與慶祝彩帶 */
+        #fx-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 30;
+        }
+
+        /* 聖誕老人待機呼吸動畫 */
+        @keyframes santaIdle {
+            0%, 100% { transform: translateY(0) scaleY(1); }
+            50% { transform: translateY(-4px) scaleY(1.015); }
+        }
+
+        /* 聖誕老人答對點頭開心動畫 */
+        @keyframes santaHappy {
+            0% { transform: scale(1) rotate(0deg); }
+            25% { transform: scale(1.08) rotate(-4deg) translateY(-8px); }
+            50% { transform: scale(1.05) rotate(4deg) translateY(-4px); }
+            75% { transform: scale(1.08) rotate(-2deg) translateY(-8px); }
+            100% { transform: scale(1) rotate(0deg) translateY(0); }
+        }
+
+        /* 聖誕老人裝滿慶祝大跳躍動畫 */
+        @keyframes santaCelebrate {
+            0%, 100% { transform: translateY(0) scale(1, 1) rotate(0deg); }
+            20% { transform: translateY(4px) scale(1.08, 0.92) rotate(0deg); }
+            50% { transform: translateY(-28px) scale(0.95, 1.06) rotate(-5deg); }
+            75% { transform: translateY(-15px) scale(1.02, 0.98) rotate(5deg); }
+        }
+
+        .santa-idle {
+            animation: santaIdle 2.8s ease-in-out infinite;
+            transform-origin: bottom center;
+        }
+
+        .santa-happy {
+            animation: santaHappy 0.55s ease-out;
+            transform-origin: bottom center;
+        }
+
+        .santa-celebrate {
+            animation: santaCelebrate 0.75s ease-in-out infinite;
+            transform-origin: bottom center;
+        }
+
+        /* 禮物袋彈性縮放過渡 */
+        .gift-sack-group {
+            transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+            transform-origin: 155px 215px;
+        }
+
+        /* 3D 立體大按鈕樣式 */
+        .btn-3d {
+            transition: transform 0.08s ease, box-shadow 0.08s ease;
+            touch-action: manipulation;
+        }
+        .btn-3d:active:not(:disabled) {
+            transform: translateY(4px);
+            box-shadow: 0 1px 0 rgba(74, 46, 37, 0.35) !important;
+        }
+
+        /* 慶祝橫幅彈出動畫 */
+        @keyframes bannerPop {
+            0% { transform: scale(0.3) rotate(-8deg); opacity: 0; }
+            70% { transform: scale(1.1) rotate(2deg); opacity: 1; }
+            100% { transform: scale(1) rotate(0deg); opacity: 1; }
+        }
+        .banner-pop {
+            animation: bannerPop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+
+        /* 組名可編輯外觀 */
+        .team-name-badge {
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .team-name-badge:hover {
+            transform: scale(1.04);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 白天雪地小鎮靜態 SVG 背景層 -->
+    <div class="fixed inset-0 pointer-events-none z-0 overflow-hidden flex flex-col justify-end">
+        <svg class="w-full h-full" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice">
+            <defs>
+                <!-- 粉藍到淡紫天空漸層 -->
+                <linearGradient id="daySky" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#bae6fd"/>
+                    <stop offset="50%" stop-color="#dbeafe"/>
+                    <stop offset="100%" stop-color="#ede9fe"/>
+                </linearGradient>
+                <!-- 柔和雪地漸層 -->
+                <linearGradient id="snowHill1" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#f8fafc"/>
+                    <stop offset="100%" stop-color="#e2e8f0"/>
+                </linearGradient>
+                <linearGradient id="snowHill2" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#ffffff"/>
+                    <stop offset="100%" stop-color="#f1f5f9"/>
+                </linearGradient>
+            </defs>
+
+            <!-- 天空底色 -->
+            <rect width="1600" height="900" fill="url(#daySky)"/>
+
+            <!-- 軟綿綿白雲 -->
+            <g fill="#ffffff" opacity="0.75">
+                <circle cx="240" cy="145" r="38"/>
+                <circle cx="280" cy="135" r="46"/>
+                <circle cx="325" cy="148" r="34"/>
+                <circle cx="1220" cy="165" r="35"/>
+                <circle cx="1265" cy="152" r="48"/>
+                <circle cx="1315" cy="165" r="36"/>
+            </g>
+
+            <!-- 遠景淡紫藍色雪山丘 -->
+            <path d="M-50,560 Q280,410 620,530 T1240,490 T1680,540 L1680,900 L-50,900 Z" fill="#c7d2fe" opacity="0.5"/>
+            <path d="M-50,595 Q450,470 880,565 T1680,525 L1680,900 L-50,900 Z" fill="#e0e7ff" opacity="0.75"/>
+
+            <!-- 地平線上的小木屋與掛彩球的聖誕樹 -->
+            <g transform="translate(0, 445)">
+                <!-- 左側掛彩球聖誕樹 1 -->
+                <g transform="translate(115, 35)">
+                    <rect x="33" y="105" width="14" height="22" rx="3" fill="#8d5b4c" stroke="#5d4037" stroke-width="2.5"/>
+                    <polygon points="40,12 10,55 70,55" fill="#66bb6a" stroke="#4a2e25" stroke-width="2.5" stroke-linejoin="round"/>
+                    <polygon points="40,35 5,82 75,82" fill="#4caf50" stroke="#4a2e25" stroke-width="2.5" stroke-linejoin="round"/>
+                    <polygon points="40,58 0,110 80,110" fill="#43a047" stroke="#4a2e25" stroke-width="2.5" stroke-linejoin="round"/>
+                    <!-- 樹頂星星 -->
+                    <polygon points="40,0 43,8 52,8 45,13 47,21 40,16 33,21 35,13 28,8 37,8" fill="#ffd54f" stroke="#5d4037" stroke-width="1.8"/>
+                    <!-- 彩色小球 -->
+                    <circle cx="32" cy="45" r="4.5" fill="#ff6b6b"/>
+                    <circle cx="50" cy="48" r="4.5" fill="#ffd54f"/>
+                    <circle cx="24" cy="72" r="4.5" fill="#4fc3f7"/>
+                    <circle cx="44" cy="68" r="4.5" fill="#ff8a65"/>
+                    <circle cx="58" cy="74" r="4.5" fill="#ba68c8"/>
+                    <circle cx="20" cy="98" r="4.5" fill="#ffd54f"/>
+                    <circle cx="40" cy="95" r="4.5" fill="#ff6b6b"/>
+                    <circle cx="60" cy="99" r="4.5" fill="#4fc3f7"/>
+                </g>
+
+                <!-- 左側小木屋 -->
+                <g transform="translate(225, 65)">
+                    <rect x="65" y="4" width="14" height="26" rx="2" fill="#a1887f" stroke="#5d4037" stroke-width="2.5"/>
+                    <rect x="12" y="45" width="84" height="58" rx="6" fill="#d7a87e" stroke="#5d4037" stroke-width="2.5"/>
+                    <polygon points="4,48 54,10 104,48" fill="#ef6b6b" stroke="#5d4037" stroke-width="2.5" stroke-linejoin="round"/>
+                    <!-- 屋頂積雪 -->
+                    <path d="M 4 48 L 54 10 L 104 48" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+                    <!-- 暖黃色發光窗戶 -->
+                    <rect x="26" y="60" width="22" height="22" rx="4" fill="#fff176" stroke="#5d4037" stroke-width="2.2"/>
+                    <line x1="37" y1="60" x2="37" y2="82" stroke="#5d4037" stroke-width="1.8"/>
+                    <line x1="26" y1="71" x2="48" y2="71" stroke="#5d4037" stroke-width="1.8"/>
+                    <rect x="60" y="60" width="22" height="22" rx="4" fill="#fff176" stroke="#5d4037" stroke-width="2.2"/>
+                    <line x1="71" y1="60" x2="71" y2="82" stroke="#5d4037" stroke-width="1.8"/>
+                    <line x1="60" y1="71" x2="82" y2="71" stroke="#5d4037" stroke-width="1.8"/>
+                </g>
+
+                <!-- 中間掛彩球聖誕樹 2 -->
+                <g transform="translate(560, 42)">
+                    <rect x="28" y="92" width="12" height="20" rx="3" fill="#8d5b4c" stroke="#5d4037" stroke-width="2.2"/>
+                    <polygon points="34,10 8,48 60,48" fill="#66bb6a" stroke="#4a2e25" stroke-width="2.2" stroke-linejoin="round"/>
+                    <polygon points="34,30 4,72 64,72" fill="#4caf50" stroke="#4a2e25" stroke-width="2.2" stroke-linejoin="round"/>
+                    <polygon points="34,52 0,96 68,96" fill="#43a047" stroke="#4a2e25" stroke-width="2.2" stroke-linejoin="round"/>
+                    <polygon points="34,-1 37,6 44,6 38,10 40,17 34,13 28,17 30,10 24,6 31,6" fill="#ffd54f" stroke="#5d4037" stroke-width="1.6"/>
+                    <circle cx="28" cy="40" r="4" fill="#ff6b6b"/>
+                    <circle cx="43" cy="42" r="4" fill="#4fc3f7"/>
+                    <circle cx="22" cy="63" r="4" fill="#ffd54f"/>
+                    <circle cx="45" cy="64" r="4" fill="#ba68c8"/>
+                    <circle cx="18" cy="86" r="4" fill="#ff8a65"/>
+                    <circle cx="35" cy="84" r="4" fill="#ff6b6b"/>
+                    <circle cx="50" cy="87" r="4" fill="#ffd54f"/>
+                </g>
+
+                <!-- 中右小木屋 -->
+                <g transform="translate(940, 62)">
+                    <rect x="20" y="6" width="13" height="24" rx="2" fill="#a1887f" stroke="#5d4037" stroke-width="2.5"/>
+                    <rect x="10" y="44" width="80" height="56" rx="6" fill="#e6b88a" stroke="#5d4037" stroke-width="2.5"/>
+                    <polygon points="2,47 50,12 98,47" fill="#5c9ce6" stroke="#5d4037" stroke-width="2.5" stroke-linejoin="round"/>
+                    <path d="M 2 47 L 50 12 L 98 47" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+                    <rect x="24" y="58" width="20" height="22" rx="4" fill="#fff176" stroke="#5d4037" stroke-width="2.2"/>
+                    <rect x="56" y="58" width="20" height="22" rx="4" fill="#fff176" stroke="#5d4037" stroke-width="2.2"/>
+                </g>
+
+                <!-- 右側小木屋 -->
+                <g transform="translate(1285, 68)">
+                    <rect x="12" y="42" width="86" height="56" rx="6" fill="#d7a87e" stroke="#5d4037" stroke-width="2.5"/>
+                    <polygon points="4,45 55,8 106,45" fill="#7cb342" stroke="#5d4037" stroke-width="2.5" stroke-linejoin="round"/>
+                    <path d="M 4 45 L 55 8 L 106 45" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+                    <rect x="26" y="56" width="22" height="22" rx="4" fill="#fff176" stroke="#5d4037" stroke-width="2.2"/>
+                    <rect x="62" y="56" width="22" height="22" rx="4" fill="#fff176" stroke="#5d4037" stroke-width="2.2"/>
+                </g>
+
+                <!-- 右側掛彩球聖誕樹 3 -->
+                <g transform="translate(1415, 32)">
+                    <rect x="33" y="105" width="14" height="22" rx="3" fill="#8d5b4c" stroke="#5d4037" stroke-width="2.5"/>
+                    <polygon points="40,12 10,55 70,55" fill="#66bb6a" stroke="#4a2e25" stroke-width="2.5" stroke-linejoin="round"/>
+                    <polygon points="40,35 5,82 75,82" fill="#4caf50" stroke="#4a2e25" stroke-width="2.5" stroke-linejoin="round"/>
+                    <polygon points="40,58 0,110 80,110" fill="#43a047" stroke="#4a2e25" stroke-width="2.5" stroke-linejoin="round"/>
+                    <polygon points="40,0 43,8 52,8 45,13 47,21 40,16 33,21 35,13 28,8 37,8" fill="#ffd54f" stroke="#5d4037" stroke-width="1.8"/>
+                    <circle cx="34" cy="46" r="4.5" fill="#ffd54f"/>
+                    <circle cx="48" cy="48" r="4.5" fill="#ff6b6b"/>
+                    <circle cx="25" cy="72" r="4.5" fill="#ba68c8"/>
+                    <circle cx="43" cy="69" r="4.5" fill="#4fc3f7"/>
+                    <circle cx="57" cy="74" r="4.5" fill="#ffd54f"/>
+                    <circle cx="22" cy="98" r="4.5" fill="#ff6b6b"/>
+                    <circle cx="42" cy="95" r="4.5" fill="#4fc3f7"/>
+                    <circle cx="59" cy="98" r="4.5" fill="#ff8a65"/>
+                </g>
+            </g>
+
+            <!-- 下半部柔和的白色雪地 -->
+            <path d="M-20,575 Q420,545 840,572 T1620,558 L1620,900 L-20,900 Z" fill="url(#snowHill1)"/>
+            <path d="M-20,615 Q520,645 1060,605 T1620,620 L1620,900 L-20,900 Z" fill="url(#snowHill2)"/>
+        </svg>
+    </div>
+
+    <!-- 雪花粒子畫布 -->
+    <canvas id="bg-canvas"></canvas>
+
+    <!-- 特效粒子畫布（禮物掉落、飛出、彩帶） -->
+    <canvas id="fx-canvas"></canvas>
+
+    <!-- 主畫面介面 -->
+    <div id="app-container" class="px-3 py-2 md:px-6 md:py-3">
+        
+        <!-- 頂部標題與控制列 -->
+        <header class="flex items-center justify-between gap-2 z-20 shrink-0">
+            <!-- 左側暖白色圓角膠囊標題牌 -->
+            <div class="flex items-center gap-2.5 bg-[#fffff2] px-5 py-2 md:px-7 md:py-2.5 rounded-full shadow-[0_5px_0_rgba(74,46,37,0.18)] border-4 border-white">
+                <span class="text-2xl md:text-4xl">🎅</span>
+                <h1 class="text-xl md:text-3xl font-black text-red-600 tracking-wide leading-tight">
+                    聖誕老人裝禮物
+                </h1>
+                <span class="text-2xl md:text-4xl">🎁</span>
+            </div>
+
+            <!-- 右上角三個暖白底圓角膠囊/按鈕群 -->
+            <div class="flex items-center gap-2 md:gap-3">
+                <!-- 目標數量設定按鈕 -->
+                <button id="btn-settings" class="btn-3d flex items-center gap-1.5 bg-[#fffff2] hover:bg-amber-50 text-[#4a2e25] font-black text-base md:text-xl px-4 py-2.5 md:px-5 md:py-3 rounded-full shadow-[0_4px_0_rgba(74,46,37,0.22)] border-4 border-white cursor-pointer" title="設定裝滿所需的禮物數量">
+                    <span class="text-xl md:text-2xl">⚙️</span>
+                    <span>目標：<span id="btn-target-display" class="text-red-600">10</span> 份</span>
+                </button>
+
+                <!-- 靜音切換按鈕 -->
+                <button id="btn-mute" class="btn-3d flex items-center justify-center bg-[#fffff2] hover:bg-sky-50 text-[#4a2e25] font-black text-xl md:text-2xl w-12 h-12 md:w-14 md:h-14 rounded-full shadow-[0_4px_0_rgba(74,46,37,0.22)] border-4 border-white cursor-pointer" title="開啟或關閉音效">
+                    <span id="mute-icon">🔊</span>
+                </button>
+
+                <!-- 全部重新開始按鈕（粉紅 #ff6b9d 膠囊樣式） -->
+                <button id="btn-reset" class="btn-3d flex items-center gap-1.5 bg-[#ff6b9d] hover:bg-[#ff528d] text-white font-black text-base md:text-xl px-4 py-2.5 md:px-5 md:py-3 rounded-full shadow-[0_4px_0_#c23b6b] border-4 border-[#fffff2] cursor-pointer" title="全部歸零重新開始">
+                    <span class="text-xl md:text-2xl">🔄</span>
+                    <span class="hidden sm:inline">全部重新開始</span>
+                    <span class="sm:hidden">重來</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- 中央 5 組聖誕老人主舞台（無深色大卡片框，直接站在雪堆上） -->
+        <main id="teams-grid" class="grid grid-cols-5 gap-2 md:gap-4 lg:gap-6 flex-1 items-end pb-1 md:pb-3 pt-1 min-h-0">
+            <!-- 5 組聖誕老人與計分控制由 JavaScript 動態生成與更新 -->
+        </main>
+
+    </div>
+
+    <!-- 裝滿時畫面中央彈出大慶祝卡片（約 4 秒後自動消失或點一下關閉） -->
+    <div id="celebration-modal" class="fixed inset-0 hidden items-center justify-center z-40 p-4 cursor-pointer bg-slate-900/15 backdrop-blur-[1px]" title="點一下關閉">
+        <div id="celebration-card" class="banner-pop bg-[#fffff2] rounded-[2.5rem] px-8 py-7 md:px-14 md:py-10 max-w-2xl w-full text-center shadow-[0_14px_35px_rgba(74,46,37,0.28)] border-8 border-red-500">
+            <div class="text-5xl md:text-7xl mb-3">🎅🎁✨</div>
+            <div id="celebration-team-badge" class="inline-block px-7 py-2 rounded-full text-white font-black text-2xl md:text-4xl mb-4 border-4 border-white shadow-md">
+                第 1 組
+            </div>
+            <div class="text-4xl sm:text-5xl md:text-6xl font-black text-red-600 tracking-wider leading-tight">
+                🎉 禮物派完了！🎉
+            </div>
+            <p class="text-sm md:text-base font-bold text-[#7c5c50] mt-4">（點一下畫面即可關閉）</p>
+        </div>
+    </div>
+
+    <!-- 自訂確認重設對話框（取代 alert/confirm） -->
+    <div id="modal-reset" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+        <div class="bg-[#fffff2] rounded-3xl p-6 md:p-8 max-w-md w-full text-center shadow-2xl border-4 border-[#ff6b9d] banner-pop">
+            <div class="text-5xl md:text-6xl mb-3">🎄</div>
+            <h2 class="text-2xl md:text-3xl font-black text-[#4a2e25] mb-2">要全部重新開始嗎？</h2>
+            <p class="text-base md:text-lg font-bold text-[#7c5c50] mb-6">所有組別的禮物數量都會變回 0 喔！</p>
+            <div class="flex gap-4 justify-center">
+                <button id="btn-reset-cancel" class="btn-3d flex-1 py-3.5 rounded-2xl bg-slate-200 hover:bg-slate-300 text-[#4a2e25] font-black text-xl shadow-[0_4px_0_#94a3b8] cursor-pointer">
+                    先不要
+                </button>
+                <button id="btn-reset-confirm" class="btn-3d flex-1 py-3.5 rounded-2xl bg-[#ff6b9d] hover:bg-[#ff528d] text-white font-black text-xl shadow-[0_4px_0_#c23b6b] cursor-pointer">
+                    確定重來
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 設定目標數量對話框 -->
+    <div id="modal-settings" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+        <div class="bg-[#fffff2] rounded-3xl p-6 md:p-8 max-w-md w-full text-center shadow-2xl border-4 border-amber-400 banner-pop">
+            <div class="text-5xl md:text-6xl mb-2">🎁</div>
+            <h2 class="text-2xl md:text-3xl font-black text-[#4a2e25] mb-2">設定裝滿的禮物數量</h2>
+            <p class="text-base font-bold text-[#7c5c50] mb-5">集滿幾份禮物可以出發派送呢？</p>
+            
+            <!-- 快速數字選擇按鈕 -->
+            <div class="grid grid-cols-4 gap-2.5 mb-5">
+                <button type="button" class="preset-btn btn-3d py-3 rounded-2xl bg-amber-100 hover:bg-amber-200 text-[#4a2e25] font-black text-2xl shadow-[0_3px_0_#d97706] cursor-pointer" data-val="5">5</button>
+                <button type="button" class="preset-btn btn-3d py-3 rounded-2xl bg-amber-100 hover:bg-amber-200 text-[#4a2e25] font-black text-2xl shadow-[0_3px_0_#d97706] cursor-pointer" data-val="8">8</button>
+                <button type="button" class="preset-btn btn-3d py-3 rounded-2xl bg-amber-100 hover:bg-amber-200 text-[#4a2e25] font-black text-2xl shadow-[0_3px_0_#d97706] cursor-pointer" data-val="10">10</button>
+                <button type="button" class="preset-btn btn-3d py-3 rounded-2xl bg-amber-100 hover:bg-amber-200 text-[#4a2e25] font-black text-2xl shadow-[0_3px_0_#d97706] cursor-pointer" data-val="15">15</button>
+            </div>
+
+            <!-- 加減微調器 -->
+            <div class="flex items-center justify-center gap-4 mb-6 bg-amber-50 py-3 px-4 rounded-2xl border-2 border-amber-200">
+                <button id="btn-target-minus" class="btn-3d w-12 h-12 rounded-xl bg-[#ef6b6b] text-white font-black text-3xl shadow-[0_3px_0_#c54545] cursor-pointer">−</button>
+                <span id="modal-target-value" class="text-4xl font-black text-[#4a2e25] w-20 text-center">10</span>
+                <button id="btn-target-plus" class="btn-3d w-12 h-12 rounded-xl bg-[#7cb342] text-white font-black text-3xl shadow-[0_3px_0_#558b2f] cursor-pointer">+</button>
+            </div>
+
+            <div class="flex gap-4 justify-center">
+                <button id="btn-settings-cancel" class="btn-3d flex-1 py-3.5 rounded-2xl bg-slate-200 hover:bg-slate-300 text-[#4a2e25] font-black text-xl shadow-[0_4px_0_#94a3b8] cursor-pointer">
+                    取消
+                </button>
+                <button id="btn-settings-save" class="btn-3d flex-1 py-3.5 rounded-2xl bg-[#7cb342] hover:bg-[#8bc34a] text-white font-black text-xl shadow-[0_4px_0_#558b2f] cursor-pointer">
+                    確定修改
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * 1. 音效系統 (Web Audio API 純程式合成清脆鈴鐺、扣分音效與派送慶祝樂曲)
+         * ============================================================================
+         */
+        class SoundManager {
+            constructor() {
+                this.ctx = null;
+                this.isMuted = false;
+            }
+
+            // 初始化或喚醒 AudioContext（需由使用者點擊觸發）
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioCtx();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            toggleMute() {
+                this.isMuted = !this.isMuted;
+                return this.isMuted;
+            }
+
+            // 答對 +1：清脆明亮的聖誕鈴鐺雙音 (Jingle Bell Chime)
+            playBell() {
+                if (this.isMuted) return;
+                this.init();
+                const now = this.ctx.currentTime;
+
+                const notes = [
+                    { freq: 1318.51, delay: 0, dur: 0.35 },    // E6
+                    { freq: 1567.98, delay: 0.08, dur: 0.55 }  // G6
+                ];
+
+                notes.forEach(n => {
+                    const osc = this.ctx.createOscillator();
+                    const osc2 = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(n.freq, now + n.delay);
+
+                    osc2.type = 'triangle';
+                    osc2.frequency.setValueAtTime(n.freq * 2.5, now + n.delay);
+
+                    const osc2Gain = this.ctx.createGain();
+                    osc2Gain.gain.setValueAtTime(0.15, now + n.delay);
+
+                    gain.gain.setValueAtTime(0.001, now + n.delay);
+                    gain.gain.exponentialRampToValueAtTime(0.28, now + n.delay + 0.015);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + n.delay + n.dur);
+
+                    osc.connect(gain);
+                    osc2.connect(osc2Gain);
+                    osc2Gain.connect(gain);
+                    gain.connect(this.ctx.destination);
+
+                    osc.start(now + n.delay);
+                    osc2.start(now + n.delay);
+                    osc.stop(now + n.delay + n.dur);
+                    osc2.stop(now + n.delay + n.dur);
+                });
+            }
+
+            // 答錯 -1：柔和可愛的滑音「啵咚」(不嚴厲，適合幼兒)
+            playOops() {
+                if (this.isMuted) return;
+                this.init();
+                const now = this.ctx.currentTime;
+
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(340, now);
+                osc.frequency.exponentialRampToValueAtTime(190, now + 0.25);
+
+                gain.gain.setValueAtTime(0.22, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                osc.start(now);
+                osc.stop(now + 0.27);
+            }
+
+            // 裝滿 10 份：歡樂聖誕號角與鈴鐺慶祝旋律
+            playCelebration() {
+                if (this.isMuted) return;
+                this.init();
+                const now = this.ctx.currentTime;
+
+                const melody = [
+                    { freq: 523.25, time: 0.00, dur: 0.14 },
+                    { freq: 659.25, time: 0.12, dur: 0.14 },
+                    { freq: 783.99, time: 0.24, dur: 0.14 },
+                    { freq: 1046.50, time: 0.36, dur: 0.28 },
+                    { freq: 783.99, time: 0.62, dur: 0.14 },
+                    { freq: 1046.50, time: 0.78, dur: 0.65 }
+                ];
+
+                melody.forEach(note => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(note.freq, now + note.time);
+
+                    gain.gain.setValueAtTime(0.01, now + note.time);
+                    gain.gain.linearRampToValueAtTime(0.3, now + note.time + 0.02);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + note.time + note.dur);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+
+                    osc.start(now + note.time);
+                    osc.stop(now + note.time + note.dur);
+                });
+            }
+        }
+
+        const sound = new SoundManager();
+
+        /**
+         * ============================================================================
+         * 2. 視覺粒子系統 (背景飄雪 + 禮物掉進袋子 + 裝滿禮物飛出與彩帶)
+         * ============================================================================
+         */
+        class ParticleEngine {
+            constructor() {
+                this.bgCanvas = document.getElementById('bg-canvas');
+                this.bgCtx = this.bgCanvas.getContext('2d');
+                this.fxCanvas = document.getElementById('fx-canvas');
+                this.fxCtx = this.fxCanvas.getContext('2d');
+
+                this.snowflakes = [];
+                this.fallingGifts = [];
+                this.flyingGifts = [];
+                this.confetti = [];
+
+                this.resize();
+                window.addEventListener('resize', () => this.resize());
+                this.initSnow();
+                this.loop();
+            }
+
+            resize() {
+                this.width = window.innerWidth;
+                this.height = window.innerHeight;
+                this.bgCanvas.width = this.width;
+                this.bgCanvas.height = this.height;
+                this.fxCanvas.width = this.width;
+                this.fxCanvas.height = this.height;
+            }
+
+            // 初始化慢速飄落的雪花（白天背景加上淡藍微光陰影讓白雪更清晰）
+            initSnow() {
+                const count = Math.min(85, Math.floor(this.width / 16));
+                this.snowflakes = [];
+                for (let i = 0; i < count; i++) {
+                    this.snowflakes.push({
+                        x: Math.random() * this.width,
+                        y: Math.random() * this.height,
+                        r: Math.random() * 4.5 + 2.5,
+                        speedY: Math.random() * 0.85 + 0.35,
+                        speedX: Math.random() * 0.6 - 0.3,
+                        wobble: Math.random() * Math.PI * 2,
+                        opacity: Math.random() * 0.45 + 0.55
+                    });
+                }
+            }
+
+            // 觸發「答對 +1」：一份禮物從上方掉進該組的禮物袋
+            spawnDroppingGift(targetX, targetY) {
+                const boxColors = ['#ff6b6b', '#66bb6a', '#4fc3f7', '#ffd54f', '#ba68c8', '#ff8a65'];
+                const ribbonColors = ['#fff9c4', '#ffffff', '#ffe082'];
+                const boxColor = boxColors[Math.floor(Math.random() * boxColors.length)];
+                const ribbonColor = ribbonColors[Math.floor(Math.random() * ribbonColors.length)];
+
+                this.fallingGifts.push({
+                    x: targetX + (Math.random() * 20 - 10),
+                    y: Math.max(60, targetY - 250),
+                    targetY: targetY,
+                    vy: 2,
+                    gravity: 0.85,
+                    rotation: (Math.random() - 0.5) * 0.5,
+                    vRot: (Math.random() - 0.5) * 0.08,
+                    size: 48,
+                    boxColor,
+                    ribbonColor,
+                    scale: 1
+                });
+            }
+
+            // 觸發「裝滿慶祝」：禮物從袋子噴出並灑落五彩紙屑彩帶
+            spawnCelebration(originX, originY) {
+                const giftColors = ['#ef5350', '#66bb6a', '#42a5f5', '#ffca28', '#ab47bc', '#ec407a', '#26c6da'];
+                
+                for (let i = 0; i < 12; i++) {
+                    const angle = -Math.PI / 2 + (Math.random() - 0.5) * 1.4;
+                    const speed = Math.random() * 11 + 10;
+                    this.flyingGifts.push({
+                        x: originX,
+                        y: originY,
+                        vx: Math.cos(angle) * speed,
+                        vy: Math.sin(angle) * speed - 3,
+                        gravity: 0.42,
+                        rotation: Math.random() * Math.PI * 2,
+                        vRot: (Math.random() - 0.5) * 0.22,
+                        size: Math.random() * 14 + 34,
+                        boxColor: giftColors[i % giftColors.length],
+                        ribbonColor: '#fff9c4',
+                        alpha: 1
+                    });
+                }
+
+                const confettiColors = ['#ff6b9d', '#ffd54f', '#7cb342', '#4fc3f7', '#ba68c8', '#ff8a65'];
+                for (let i = 0; i < 65; i++) {
+                    const angle = -Math.PI / 2 + (Math.random() - 0.5) * 1.8;
+                    const speed = Math.random() * 14 + 6;
+                    this.confetti.push({
+                        x: originX,
+                        y: originY - 20,
+                        vx: Math.cos(angle) * speed,
+                        vy: Math.sin(angle) * speed - 2,
+                        gravity: 0.25,
+                        drag: 0.97,
+                        w: Math.random() * 10 + 7,
+                        h: Math.random() * 6 + 4,
+                        color: confettiColors[i % confettiColors.length],
+                        rotation: Math.random() * Math.PI * 2,
+                        vRot: (Math.random() - 0.5) * 0.25,
+                        wobble: Math.random() * 10,
+                        life: 1.0
+                    });
+                }
+            }
+
+            // 繪製可愛卡通禮物盒（柔和深咖啡色外框）
+            drawGiftBox(ctx, x, y, size, rotation, boxColor, ribbonColor, scale = 1, alpha = 1) {
+                ctx.save();
+                ctx.globalAlpha = alpha;
+                ctx.translate(x, y);
+                ctx.rotate(rotation);
+                ctx.scale(scale, scale);
+
+                const half = size / 2;
+                ctx.fillStyle = boxColor;
+                ctx.strokeStyle = '#5d4037';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.roundRect(-half, -half + 4, size, size - 4, 6);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.roundRect(-half - 3, -half, size + 6, 11, 4);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.fillStyle = ribbonColor;
+                ctx.fillRect(-4, -half, 8, size);
+                ctx.fillRect(-half, -2, size, 7);
+
+                ctx.beginPath();
+                ctx.ellipse(-7, -half - 4, 7, 4, -0.4, 0, Math.PI * 2);
+                ctx.ellipse(7, -half - 4, 7, 4, 0.4, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.restore();
+            }
+
+            loop() {
+                // 1. 更新與繪製背景雪花
+                this.bgCtx.clearRect(0, 0, this.width, this.height);
+                this.snowflakes.forEach(s => {
+                    s.wobble += 0.02;
+                    s.y += s.speedY;
+                    s.x += s.speedX + Math.sin(s.wobble) * 0.35;
+
+                    if (s.y > this.height + 10) {
+                        s.y = -10;
+                        s.x = Math.random() * this.width;
+                    }
+                    if (s.x > this.width + 10) s.x = -10;
+                    if (s.x < -10) s.x = this.width + 10;
+
+                    this.bgCtx.beginPath();
+                    this.bgCtx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+                    this.bgCtx.fillStyle = `rgba(255, 255, 255, ${s.opacity})`;
+                    this.bgCtx.shadowColor = 'rgba(147, 197, 253, 0.6)';
+                    this.bgCtx.shadowBlur = 4;
+                    this.bgCtx.fill();
+                    this.bgCtx.shadowBlur = 0;
+                });
+
+                // 2. 更新與繪製前景特效
+                this.fxCtx.clearRect(0, 0, this.width, this.height);
+
+                for (let i = this.fallingGifts.length - 1; i >= 0; i--) {
+                    const g = this.fallingGifts[i];
+                    g.vy += g.gravity;
+                    g.y += g.vy;
+                    g.rotation += g.vRot;
+
+                    if (g.y >= g.targetY - 25) {
+                        g.scale *= 0.82;
+                    }
+
+                    this.drawGiftBox(this.fxCtx, g.x, g.y, g.size, g.rotation, g.boxColor, g.ribbonColor, g.scale, 1);
+
+                    if (g.y >= g.targetY || g.scale < 0.15) {
+                        this.fallingGifts.splice(i, 1);
+                    }
+                }
+
+                for (let i = this.flyingGifts.length - 1; i >= 0; i--) {
+                    const g = this.flyingGifts[i];
+                    g.vy += g.gravity;
+                    g.x += g.vx;
+                    g.y += g.vy;
+                    g.rotation += g.vRot;
+
+                    if (g.vy > 4) {
+                        g.alpha -= 0.025;
+                    }
+
+                    this.drawGiftBox(this.fxCtx, g.x, g.y, g.size, g.rotation, g.boxColor, g.ribbonColor, 1, Math.max(0, g.alpha));
+
+                    if (g.alpha <= 0 || g.y > this.height + 60) {
+                        this.flyingGifts.splice(i, 1);
+                    }
+                }
+
+                for (let i = this.confetti.length - 1; i >= 0; i--) {
+                    const c = this.confetti[i];
+                    c.vx *= c.drag;
+                    c.vy += c.gravity;
+                    c.x += c.vx;
+                    c.y += c.vy;
+                    c.rotation += c.vRot;
+                    c.wobble += 0.15;
+
+                    if (c.vy > 2) {
+                        c.life -= 0.014;
+                    }
+
+                    this.fxCtx.save();
+                    this.fxCtx.globalAlpha = Math.max(0, c.life);
+                    this.fxCtx.translate(c.x + Math.sin(c.wobble) * 6, c.y);
+                    this.fxCtx.rotate(c.rotation);
+                    this.fxCtx.fillStyle = c.color;
+                    this.fxCtx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+                    this.fxCtx.restore();
+
+                    if (c.life <= 0 || c.y > this.height + 40) {
+                        this.confetti.splice(i, 1);
+                    }
+                }
+
+                requestAnimationFrame(() => this.loop());
+            }
+        }
+
+        const particles = new ParticleEngine();
+
+        /**
+         * ============================================================================
+         * 3. 遊戲狀態與 5 組聖誕老人資料配置 (紅、綠、藍、黃、紫 - 柔和日系繪本色調)
+         * ============================================================================
+         */
+        const TEAM_THEMES = [
+            {
+                id: 0,
+                defaultName: '第 1 組',
+                main: '#ef5350',         // 柔和紅
+                scarf: '#e53935',
+                scarfStripe: '#fff59d',
+                sack: '#ff7070',
+                badgeBg: '#ef5350',
+                borderColor: '#ef5350'
+            },
+            {
+                id: 1,
+                defaultName: '第 2 組',
+                main: '#66bb6a',         // 柔和綠
+                scarf: '#43a047',
+                scarfStripe: '#fff59d',
+                sack: '#7bc67e',
+                badgeBg: '#55a659',
+                borderColor: '#66bb6a'
+            },
+            {
+                id: 2,
+                defaultName: '第 3 組',
+                main: '#42a5f5',         // 柔和藍
+                scarf: '#1e88e5',
+                scarfStripe: '#fff59d',
+                sack: '#64b5f6',
+                badgeBg: '#3b94e0',
+                borderColor: '#42a5f5'
+            },
+            {
+                id: 3,
+                defaultName: '第 4 組',
+                main: '#ffca28',         // 柔和黃
+                scarf: '#ffb300',
+                scarfStripe: '#ffffff',
+                sack: '#ffd54f',
+                badgeBg: '#f5b400',
+                borderColor: '#ffca28'
+            },
+            {
+                id: 4,
+                defaultName: '第 5 組',
+                main: '#ab47bc',         // 柔和紫
+                scarf: '#8e24aa',
+                scarfStripe: '#fff59d',
+                sack: '#ba68c8',
+                badgeBg: '#9c3dad',
+                borderColor: '#ab47bc'
+            }
+        ];
+
+        const gameState = {
+            targetScore: 10,
+            teams: TEAM_THEMES.map(theme => ({
+                ...theme,
+                name: theme.defaultName,
+                score: 0,
+                isEditing: false
+            }))
+        };
+
+        /**
+         * ============================================================================
+         * 4. 日系いらすとや風格 Q 版聖誕老人 SVG 生成器
+         *    - 站在小雪堆上、深咖啡色 (#5d4037) 柔和外框線
+         *    - 大頭、大眼睛帶白色高光、粉紅臉頰、蓬鬆白鬍子、雙手舉高歡呼
+         *    - 大禮物袋背在右肩後面，袋上有白色星星，袋口隨禮物數量露出 1~3 份小禮物
+         * ============================================================================
+         */
+        function createSantaSVG(team) {
+            const ratio = Math.min(1, team.score / Math.max(1, gameState.targetScore));
+            // 禮物袋比原本更大，隨分數從 0.85 成長到 1.32
+            const sackScale = 0.85 + ratio * 0.47;
+            const isFull = team.score >= gameState.targetScore;
+            const animClass = isFull ? 'santa-celebrate' : 'santa-idle';
+
+            // 袋口露出的小禮物：0 份不露，1 份以上露 1~3 份（禮物越多露越多）
+            let visibleGiftsCount = 0;
+            if (team.score > 0) {
+                if (ratio <= 0.34) visibleGiftsCount = 1;
+                else if (ratio <= 0.68) visibleGiftsCount = 2;
+                else visibleGiftsCount = 3;
+            }
+
+            let peekGiftsSVG = '';
+            const peekConfigs = [
+                { x: 142, y: 136, rot: -14, color: '#fff176', ribbon: '#ef5350' },
+                { x: 168, y: 132, rot: 12, color: '#4fc3f7', ribbon: '#ffffff' },
+                { x: 155, y: 123, rot: -3, color: '#ff8a80', ribbon: '#fff9c4' }
+            ];
+            for (let i = 0; i < visibleGiftsCount; i++) {
+                const g = peekConfigs[i];
+                peekGiftsSVG += `
+                    <g transform="translate(${g.x}, ${g.y}) rotate(${g.rot})">
+                        <rect x="-13" y="-13" width="26" height="26" rx="5" fill="${g.color}" stroke="#5d4037" stroke-width="2.5"/>
+                        <rect x="-3" y="-13" width="6" height="26" fill="${g.ribbon}"/>
+                        <rect x="-13" y="-3" width="26" height="6" fill="${g.ribbon}"/>
+                    </g>
+                `;
+            }
+
+            const outline = '#5d4037'; // 柔和深咖啡色外框
+
+            return `
+                <svg id="santa-svg-${team.id}" viewBox="0 0 240 275" class="w-full h-full max-h-[41vh] overflow-visible">
+                    <!-- 聖誕老人腳下的可愛小雪堆 -->
+                    <ellipse cx="115" cy="256" rx="96" ry="16" fill="#e2e8f0"/>
+                    <path d="M 22 258 C 45 236, 185 236, 208 258 C 185 268, 45 268, 22 258 Z" fill="#ffffff" stroke="#cbd5e1" stroke-width="2.5"/>
+
+                    <!-- 聖誕老人本體群組 -->
+                    <g id="santa-body-${team.id}" class="${animClass}">
+
+                        <!-- 背在右肩後面的大禮物袋（依分數動態變大變小） -->
+                        <g id="santa-sack-${team.id}" class="gift-sack-group" style="transform: scale(${sackScale}); transform-origin: 155px 195px;">
+                            <!-- 袋口露出的 1~3 份小禮物 -->
+                            ${peekGiftsSVG}
+
+                            <!-- 大禮物袋主體 -->
+                            <path d="M 126 150 C 110 165, 112 232, 162 235 C 212 238, 224 185, 198 150 C 184 134, 142 134, 126 150 Z" 
+                                  fill="${team.sack}" stroke="${outline}" stroke-width="3.5" stroke-linejoin="round"/>
+                            
+                            <!-- 袋身上的可愛白色星星裝飾 -->
+                            <polygon points="168,176 172,185 182,186 174,193 176,202 168,197 160,202 162,193 154,186 164,185" fill="#ffffff" opacity="0.9"/>
+                            <circle cx="145" cy="208" r="3.5" fill="#ffffff" opacity="0.75"/>
+                            <circle cx="186" cy="206" r="2.8" fill="#ffffff" opacity="0.75"/>
+
+                            <!-- 袋口荷葉褶皺與金色束口繩 -->
+                            <path d="M 134 146 L 128 131 L 146 139 L 160 128 L 174 139 L 190 132 L 184 147 Z" 
+                                  fill="${team.sack}" stroke="${outline}" stroke-width="3" stroke-linejoin="round"/>
+                            <path d="M 134 150 Q 160 157 186 150" fill="none" stroke="#fff176" stroke-width="5.5" stroke-linecap="round"/>
+                            <path d="M 134 150 Q 160 157 186 150" fill="none" stroke="${outline}" stroke-width="1.8" stroke-linecap="round"/>
+                        </g>
+
+                        <!-- 舉高的雙手（在身體後方一點更自然） -->
+                        <!-- 左手舉高 -->
+                        <path d="M 62 166 C 42 152, 34 128, 44 114" fill="none" stroke="${team.main}" stroke-width="19" stroke-linecap="round"/>
+                        <path d="M 62 166 C 42 152, 34 128, 44 114" fill="none" stroke="${outline}" stroke-width="3.5" stroke-linecap="round"/>
+                        <circle cx="43" cy="112" r="10.5" fill="#ffffff" stroke="${outline}" stroke-width="3"/>
+
+                        <!-- 右手舉高 -->
+                        <path d="M 130 166 C 150 152, 158 128, 148 114" fill="none" stroke="${team.main}" stroke-width="19" stroke-linecap="round"/>
+                        <path d="M 130 166 C 150 152, 158 128, 148 114" fill="none" stroke="${outline}" stroke-width="3.5" stroke-linecap="round"/>
+                        <circle cx="149" cy="112" r="10.5" fill="#ffffff" stroke="${outline}" stroke-width="3"/>
+
+                        <!-- 圓滾滾深咖啡色小靴子 -->
+                        <rect x="68" y="232" width="24" height="22" rx="10" fill="#5d4037"/>
+                        <rect x="100" y="232" width="24" height="22" rx="10" fill="#5d4037"/>
+
+                        <!-- 矮胖可愛身體（專屬組別顏色） -->
+                        <path d="M 56 158 C 48 198, 54 236, 96 236 C 138 236, 144 198, 136 158 Z" 
+                              fill="${team.main}" stroke="${outline}" stroke-width="3.5"/>
+                        
+                        <!-- 衣服中間白色毛茸茸直條 -->
+                        <rect x="88" y="160" width="16" height="72" rx="6" fill="#ffffff" stroke="${outline}" stroke-width="2.5"/>
+                        
+                        <!-- 深咖啡腰帶與暖金色大皮帶扣 -->
+                        <path d="M 53 200 Q 96 208 139 200 L 138 212 Q 96 220 54 212 Z" fill="#5d4037"/>
+                        <rect x="84" y="196" width="24" height="20" rx="5" fill="#ffd54f" stroke="${outline}" stroke-width="2.5"/>
+                        <rect x="90" y="201" width="12" height="10" rx="2" fill="#5d4037"/>
+
+                        <!-- 衣服下擺蓬鬆白毛邊 -->
+                        <rect x="52" y="224" width="88" height="15" rx="7.5" fill="#ffffff" stroke="${outline}" stroke-width="3"/>
+
+                        <!-- 暖呼呼專屬顏色圍巾 -->
+                        <path d="M 60 150 Q 96 164 132 150 L 128 166 Q 96 179 64 166 Z" 
+                              fill="${team.scarf}" stroke="${outline}" stroke-width="3" stroke-linejoin="round"/>
+                        <path d="M 105 162 L 110 192 L 126 189 L 119 158 Z" 
+                              fill="${team.scarf}" stroke="${outline}" stroke-width="3" stroke-linejoin="round"/>
+                        <line x1="107" y1="176" x2="122" y2="174" stroke="${team.scarfStripe}" stroke-width="4"/>
+                        <line x1="108" y1="184" x2="124" y2="182" stroke="${team.scarfStripe}" stroke-width="4"/>
+
+                        <!-- 日系いらすとや風超大 Q 版圓頭（大頭比例） -->
+                        <circle cx="96" cy="96" r="46" fill="#ffe0bd" stroke="${outline}" stroke-width="3.5"/>
+
+                        <!-- 蓬鬆雲朵狀大白鬍子 -->
+                        <path d="M 50 102 C 36 125, 48 158, 74 162 C 84 168, 108 168, 118 162 C 144 158, 156 125, 142 102 C 134 116, 118 122, 96 122 C 74 122, 58 116, 50 102 Z" 
+                              fill="#ffffff" stroke="${outline}" stroke-width="3.5" stroke-linejoin="round"/>
+
+                        <!-- 粉紅色圓圓臉頰 -->
+                        <ellipse cx="67" cy="106" rx="9" ry="6" fill="#ff8a9e" opacity="0.72"/>
+                        <ellipse cx="125" cy="106" rx="9" ry="6" fill="#ff8a9e" opacity="0.72"/>
+
+                        <!-- 大眼睛帶白色高光（裝滿時變成超開心彎月笑眼） -->
+                        ${isFull ? `
+                            <path d="M 71 94 Q 78 83 85 94" fill="none" stroke="${outline}" stroke-width="3.8" stroke-linecap="round"/>
+                            <path d="M 107 94 Q 114 83 121 94" fill="none" stroke="${outline}" stroke-width="3.8" stroke-linecap="round"/>
+                        ` : `
+                            <circle cx="78" cy="92" r="6.5" fill="${outline}"/>
+                            <circle cx="75.5" cy="89.5" r="2.4" fill="#ffffff"/>
+                            <circle cx="80" cy="94" r="1.1" fill="#ffffff"/>
+                            <circle cx="114" cy="92" r="6.5" fill="${outline}"/>
+                            <circle cx="111.5" cy="89.5" r="2.4" fill="#ffffff"/>
+                            <circle cx="116" cy="94" r="1.1" fill="#ffffff"/>
+                        `}
+
+                        <!-- 可愛圓圓紅鼻子 -->
+                        <circle cx="96" cy="102" r="6.5" fill="#ff6b6b" stroke="${outline}" stroke-width="2.5"/>
+                        <circle cx="94" cy="100" r="1.8" fill="#ffffff" opacity="0.8"/>
+
+                        <!-- 蓬鬆八字小鬍子與微笑嘴巴 -->
+                        <path d="M 88 116 Q 96 126 104 116" fill="#ff6b6b" stroke="${outline}" stroke-width="2.5" stroke-linecap="round"/>
+                        <path d="M 96 109 C 85 106, 71 110, 70 118 C 77 122, 91 118, 96 112 C 101 118, 115 122, 122 118 C 121 110, 107 106, 96 109 Z" 
+                              fill="#ffffff" stroke="${outline}" stroke-width="2.5" stroke-linejoin="round"/>
+
+                        <!-- 聖誕帽（專屬組別顏色） -->
+                        <path d="M 48 70 C 55 20, 112 4, 158 34 C 144 45, 138 58, 142 70 Z" 
+                              fill="${team.main}" stroke="${outline}" stroke-width="3.5" stroke-linejoin="round"/>
+                        <!-- 帽尖大白毛球 -->
+                        <circle cx="162" cy="38" r="14" fill="#ffffff" stroke="${outline}" stroke-width="3.2"/>
+                        <!-- 帽子白色毛絨滾邊 -->
+                        <rect x="44" y="58" width="104" height="20" rx="10" fill="#ffffff" stroke="${outline}" stroke-width="3.5"/>
+                    </g>
+                </svg>
+            `;
+        }
+
+        /**
+         * ============================================================================
+         * 5. 畫面渲染與互動邏輯
+         * ============================================================================
+         */
+        const teamsGrid = document.getElementById('teams-grid');
+
+        // 渲染全部 5 組（無深色大卡片框，直接站在雪堆上）
+        function renderTeams() {
+            teamsGrid.innerHTML = gameState.teams.map(team => {
+                const isFull = team.score >= gameState.targetScore;
+                const progressPct = Math.min(100, (team.score / Math.max(1, gameState.targetScore)) * 100);
+
+                return `
+                    <div id="team-card-${team.id}" class="relative flex flex-col justify-end items-center h-full px-1 md:px-2">
+                        
+                        <!-- 中央：日系可愛 Q 版聖誕老人站在小雪堆上 -->
+                        <div class="relative flex-1 w-full flex items-end justify-center min-h-0 pb-1">
+                            ${createSantaSVG(team)}
+                        </div>
+
+                        <!-- 下方控制區：組名膠囊 + 暖白數量卡 + 並排立體大按鈕 -->
+                        <div class="w-full flex flex-col items-center gap-1.5 md:gap-2 shrink-0 z-20">
+                            
+                            <!-- 組名：代表色圓角膠囊、白色粗邊 -->
+                            <div class="w-full flex justify-center">
+                                ${team.isEditing ? `
+                                    <input 
+                                        id="name-input-${team.id}" 
+                                        type="text" 
+                                        maxlength="10"
+                                        value="${escapeHtml(team.name)}"
+                                        class="w-full max-w-[95%] text-center font-black text-lg md:text-2xl text-[#4a2e25] bg-[#fffff2] border-4 border-amber-400 rounded-full py-1 px-3 outline-none shadow-md"
+                                    />
+                                ` : `
+                                    <div 
+                                        onclick="startEditName(${team.id})"
+                                        title="點一下可以修改組名"
+                                        style="background-color: ${team.badgeBg};"
+                                        class="team-name-badge w-full max-w-[95%] text-white font-black text-lg md:text-2xl lg:text-[1.6rem] py-1 md:py-1.5 px-3 rounded-full shadow-[0_4px_0_rgba(74,46,37,0.22)] border-4 border-white text-center truncate flex items-center justify-center gap-1"
+                                    >
+                                        <span class="truncate drop-shadow-sm">${escapeHtml(team.name)}</span>
+                                        <span class="text-xs md:text-sm opacity-90 shrink-0">✏️</span>
+                                    </div>
+                                `}
+                            </div>
+
+                            <!-- 數量卡：暖白色 #fffff2 底、代表色粗邊、大字「6 / 10」加進度條 -->
+                            <div style="border-color: ${team.borderColor};" class="w-full bg-[#fffff2] rounded-2xl p-1.5 md:p-2 border-4 shadow-[0_4px_0_rgba(74,46,37,0.16)]">
+                                <div class="flex items-baseline justify-center gap-1 leading-none mb-1.5">
+                                    <span id="score-num-${team.id}" style="color: ${isFull ? '#dc2626' : '#4a2e25'};" class="text-3xl md:text-5xl font-black">
+                                        ${team.score}
+                                    </span>
+                                    <span class="text-lg md:text-2xl font-black text-[#9e8279]">/</span>
+                                    <span class="text-xl md:text-3xl font-black text-[#7c5c50]">${gameState.targetScore}</span>
+                                </div>
+                                <!-- 進度條 -->
+                                <div class="w-full h-2.5 md:h-3 bg-stone-200/80 rounded-full overflow-hidden p-0.5">
+                                    <div class="h-full transition-all duration-300 rounded-full" style="width: ${progressPct}%; background-color: ${team.badgeBg};"></div>
+                                </div>
+                            </div>
+
+                            <!-- 底部兩個並排大按鈕：「答對 +1」草綠 #7cb342、「答錯 −1」珊瑚紅 #ef6b6b -->
+                            <div class="w-full grid grid-cols-2 gap-1.5 md:gap-2">
+                                <button 
+                                    onclick="handleScoreChange(${team.id}, 1)"
+                                    class="btn-3d py-2.5 md:py-3.5 px-1 rounded-2xl bg-[#7cb342] hover:bg-[#8bc34a] text-white font-black text-base md:text-xl lg:text-[1.35rem] shadow-[0_5px_0_#558b2f] border-2 border-white/80 cursor-pointer flex items-center justify-center leading-tight"
+                                >
+                                    答對 +1
+                                </button>
+
+                                <button 
+                                    onclick="handleScoreChange(${team.id}, -1)"
+                                    ${team.score <= 0 ? 'disabled' : ''}
+                                    class="btn-3d py-2.5 md:py-3.5 px-1 rounded-2xl ${team.score <= 0 ? 'bg-stone-300 text-stone-500 shadow-[0_4px_0_#a8a29e] border-white/60 opacity-75 cursor-not-allowed' : 'bg-[#ef6b6b] hover:bg-[#f27d7d] text-white shadow-[0_5px_0_#c54545] border-2 border-white/80 cursor-pointer'} font-black text-base md:text-xl lg:text-[1.35rem] flex items-center justify-center leading-tight"
+                                >
+                                    答錯 −1
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            // 若有正在編輯的組名輸入框，自動聚焦並綁定事件
+            gameState.teams.forEach(team => {
+                if (team.isEditing) {
+                    const input = document.getElementById(`name-input-${team.id}`);
+                    if (input) {
+                        input.focus();
+                        input.select();
+                        input.addEventListener('blur', () => finishEditName(team.id, input.value));
+                        input.addEventListener('keydown', (e) => {
+                            if (e.key === 'Enter') {
+                                e.preventDefault();
+                                finishEditName(team.id, input.value);
+                            } else if (e.key === 'Escape') {
+                                team.isEditing = false;
+                                renderTeams();
+                            }
+                        });
+                    }
+                }
+            });
+        }
+
+        // HTML 跳脫防呆
+        function escapeHtml(str) {
+            return str.replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[m]));
+        }
+
+        // 點擊組名進入編輯模式
+        window.startEditName = function(teamId) {
+            gameState.teams.forEach(t => t.isEditing = (t.id === teamId));
+            renderTeams();
+        };
+
+        // 完成組名編輯
+        function finishEditName(teamId, newValue) {
+            const team = gameState.teams[teamId];
+            if (!team) return;
+            const trimmed = newValue.trim();
+            if (trimmed.length > 0) {
+                team.name = trimmed;
+            }
+            team.isEditing = false;
+            renderTeams();
+        }
+
+        /**
+         * ============================================================================
+         * 6. 裝滿禮物中央慶祝大卡片控制（約 4 秒後消失或點一下關閉）
+         * ============================================================================
+         */
+        const celebrationModal = document.getElementById('celebration-modal');
+        const celebrationCard = document.getElementById('celebration-card');
+        const celebrationTeamBadge = document.getElementById('celebration-team-badge');
+        let celebrationTimer = null;
+
+        function showCelebrationModal(team) {
+            if (celebrationTimer) {
+                clearTimeout(celebrationTimer);
+            }
+            celebrationTeamBadge.textContent = team.name;
+            celebrationTeamBadge.style.backgroundColor = team.badgeBg;
+            celebrationCard.style.borderColor = team.borderColor;
+
+            // 重新觸發彈跳動畫
+            celebrationCard.classList.remove('banner-pop');
+            void celebrationCard.offsetWidth;
+            celebrationCard.classList.add('banner-pop');
+
+            celebrationModal.classList.remove('hidden');
+            celebrationModal.classList.add('flex');
+
+            celebrationTimer = setTimeout(() => {
+                hideCelebrationModal();
+            }, 4000);
+        }
+
+        function hideCelebrationModal() {
+            if (celebrationTimer) {
+                clearTimeout(celebrationTimer);
+                celebrationTimer = null;
+            }
+            celebrationModal.classList.add('hidden');
+            celebrationModal.classList.remove('flex');
+        }
+
+        celebrationModal.addEventListener('click', hideCelebrationModal);
+
+        // 處理加分 (+1) 或扣分 (-1)
+        window.handleScoreChange = function(teamId, delta) {
+            const team = gameState.teams[teamId];
+            if (!team) return;
+
+            const prevScore = team.score;
+            const nextScore = Math.max(0, prevScore + delta);
+
+            if (nextScore === prevScore) return;
+
+            team.score = nextScore;
+
+            const sackEl = document.getElementById(`santa-sack-${teamId}`);
+            let sackCenterX = window.innerWidth * ((teamId + 0.5) / 5);
+            let sackCenterY = window.innerHeight * 0.45;
+
+            if (sackEl) {
+                const rect = sackEl.getBoundingClientRect();
+                sackCenterX = rect.left + rect.width * 0.5;
+                sackCenterY = rect.top + rect.height * 0.35;
+            }
+
+            renderTeams();
+
+            if (delta > 0) {
+                const bodyEl = document.getElementById(`santa-body-${teamId}`);
+                if (bodyEl && team.score < gameState.targetScore) {
+                    bodyEl.classList.remove('santa-idle');
+                    bodyEl.classList.add('santa-happy');
+                    setTimeout(() => {
+                        if (bodyEl) {
+                            bodyEl.classList.remove('santa-happy');
+                            bodyEl.classList.add('santa-idle');
+                        }
+                    }, 580);
+                }
+
+                particles.spawnDroppingGift(sackCenterX, sackCenterY);
+
+                // 剛好裝滿目標數量：播慶祝音、禮物飛出、灑彩帶、中央彈出大卡片
+                if (prevScore < gameState.targetScore && team.score >= gameState.targetScore) {
+                    sound.playCelebration();
+                    showCelebrationModal(team);
+                    setTimeout(() => {
+                        particles.spawnCelebration(sackCenterX, sackCenterY - 10);
+                    }, 180);
+                } else {
+                    sound.playBell();
+                }
+            } else {
+                sound.playOops();
+            }
+        };
+
+        /**
+         * ============================================================================
+         * 7. 頂部控制列事件綁定（設定目標數量、靜音切換、全部重新開始）
+         * ============================================================================
+         */
+        const btnMute = document.getElementById('btn-mute');
+        const muteIcon = document.getElementById('mute-icon');
+        btnMute.addEventListener('click', () => {
+            const muted = sound.toggleMute();
+            muteIcon.textContent = muted ? '🔇' : '🔊';
+            btnMute.classList.toggle('opacity-70', muted);
+        });
+
+        const modalReset = document.getElementById('modal-reset');
+        document.getElementById('btn-reset').addEventListener('click', () => {
+            modalReset.classList.remove('hidden');
+            modalReset.classList.add('flex');
+        });
+        document.getElementById('btn-reset-cancel').addEventListener('click', () => {
+            modalReset.classList.add('hidden');
+            modalReset.classList.remove('flex');
+        });
+        document.getElementById('btn-reset-confirm').addEventListener('click', () => {
+            gameState.teams.forEach(t => {
+                t.score = 0;
+                t.isEditing = false;
+            });
+            hideCelebrationModal();
+            sound.playBell();
+            renderTeams();
+            modalReset.classList.add('hidden');
+            modalReset.classList.remove('flex');
+        });
+
+        const modalSettings = document.getElementById('modal-settings');
+        const modalTargetValue = document.getElementById('modal-target-value');
+        let tempTarget = gameState.targetScore;
+
+        document.getElementById('btn-settings').addEventListener('click', () => {
+            tempTarget = gameState.targetScore;
+            modalTargetValue.textContent = tempTarget;
+            modalSettings.classList.remove('hidden');
+            modalSettings.classList.add('flex');
+        });
+
+        document.getElementById('btn-target-minus').addEventListener('click', () => {
+            tempTarget = Math.max(1, tempTarget - 1);
+            modalTargetValue.textContent = tempTarget;
+        });
+
+        document.getElementById('btn-target-plus').addEventListener('click', () => {
+            tempTarget = Math.min(50, tempTarget + 1);
+            modalTargetValue.textContent = tempTarget;
+        });
+
+        document.querySelectorAll('.preset-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                tempTarget = parseInt(btn.dataset.val, 10);
+                modalTargetValue.textContent = tempTarget;
+            });
+        });
+
+        document.getElementById('btn-settings-cancel').addEventListener('click', () => {
+            modalSettings.classList.add('hidden');
+            modalSettings.classList.remove('flex');
+        });
+
+        document.getElementById('btn-settings-save').addEventListener('click', () => {
+            gameState.targetScore = tempTarget;
+            document.getElementById('btn-target-display').textContent = tempTarget;
+            sound.playBell();
+            renderTeams();
+            modalSettings.classList.add('hidden');
+            modalSettings.classList.remove('flex');
+        });
+
+        window.addEventListener('DOMContentLoaded', () => {
+            renderTeams();
+        });
+    </script>
+</body>
+</html>
